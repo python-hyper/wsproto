@@ -14,7 +14,7 @@ from wsproto.events import (
     RejectData,
     Request,
 )
-from wsproto.extensions import Extension
+from wsproto.extensions import Extension, PerMessageDeflate
 from wsproto.typing import Headers
 from wsproto.utilities import (
     LocalProtocolError,
@@ -277,6 +277,30 @@ def test_handshake_bad_extension() -> None:
             ],
         )
     assert str(excinfo.value) == "unrecognized extension bad"
+
+
+@pytest.mark.parametrize(
+    "extension_header",
+    [
+        b"permessage-deflate; client_max_window_bits=abc",
+        b"permessage-deflate; client_max_window_bits=8",
+        b"permessage-deflate; client_max_window_bits",
+        b"permessage-deflate; server_max_window_bits=",
+    ],
+)
+def test_handshake_bad_extension_parameters(extension_header: bytes) -> None:
+    # RFC 7692: a client MUST fail the connection when the server's
+    # extension response contains an invalid parameter value.
+    with pytest.raises(RemoteProtocolError):
+        _make_handshake(
+            101,
+            [
+                (b"connection", b"Upgrade"),
+                (b"upgrade", b"websocket"),
+                (b"sec-websocket-extensions", extension_header),
+            ],
+            extensions=[PerMessageDeflate()],
+        )
 
 
 def test_protocol_error() -> None:

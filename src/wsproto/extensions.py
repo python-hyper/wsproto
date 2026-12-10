@@ -141,8 +141,14 @@ class PerMessageDeflate(Extension):
             elif bit.startswith("server_no_context_takeover"):
                 self.server_no_context_takeover = True
             elif bit.startswith("client_max_window_bits"):
+                if "=" not in bit:
+                    msg = "client_max_window_bits requires a value"
+                    raise ValueError(msg)
                 self.client_max_window_bits = int(bit.split("=", 1)[1].strip())
             elif bit.startswith("server_max_window_bits"):
+                if "=" not in bit:
+                    msg = "server_max_window_bits requires a value"
+                    raise ValueError(msg)
                 self.server_max_window_bits = int(bit.split("=", 1)[1].strip())
 
         self._enabled = True
@@ -171,15 +177,24 @@ class PerMessageDeflate(Extension):
         return client_max_window_bits, server_max_window_bits
 
     def accept(self, offer: str) -> bool | None | str:
-        client_max_window_bits, server_max_window_bits = self._parse_params(offer)
-
-        parameters = []
-
-        if self.client_no_context_takeover:
-            parameters.append("client_no_context_takeover")
-        if self.server_no_context_takeover:
-            parameters.append("server_no_context_takeover")
+        # Parse/setter ValueErrors (non-numeric or out-of-range window bits)
+        # decline the offer per RFC 7692 §7; a declined offer must not leave
+        # partial state behind.
+        saved_state = (
+            self.client_no_context_takeover,
+            self.server_no_context_takeover,
+            self._client_max_window_bits,
+            self._server_max_window_bits,
+        )
         try:
+            client_max_window_bits, server_max_window_bits = self._parse_params(offer)
+
+            parameters = []
+
+            if self.client_no_context_takeover:
+                parameters.append("client_no_context_takeover")
+            if self.server_no_context_takeover:
+                parameters.append("server_no_context_takeover")
             if client_max_window_bits is not None:
                 parameters.append(f"client_max_window_bits={client_max_window_bits}")
                 self.client_max_window_bits = client_max_window_bits
@@ -187,10 +202,16 @@ class PerMessageDeflate(Extension):
                 parameters.append(f"server_max_window_bits={server_max_window_bits}")
                 self.server_max_window_bits = server_max_window_bits
         except ValueError:
+            (
+                self.client_no_context_takeover,
+                self.server_no_context_takeover,
+                self._client_max_window_bits,
+                self._server_max_window_bits,
+            ) = saved_state
             return None
-        else:
-            self._enabled = True
-            return "; ".join(parameters)
+
+        self._enabled = True
+        return "; ".join(parameters)
 
     def frame_inbound_header(
         self,
