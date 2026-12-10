@@ -177,6 +177,32 @@ class TestPerMessageDeflate:
 
         assert ext.enabled()
 
+    @pytest.mark.parametrize(
+        "offer",
+        [
+            "permessage-deflate; client_max_window_bits=abc",
+            "permessage-deflate; client_max_window_bits=",
+            "permessage-deflate; server_max_window_bits=xyz",
+            "permessage-deflate; client_no_context_takeover; client_max_window_bits=abc",
+        ],
+    )
+    def test_accept_declines_invalid_window_bits(self, offer: str) -> None:
+        # RFC 7692 §7: the server MUST decline an offer containing a
+        # parameter with an invalid value, without crashing or leaving
+        # partial state behind.
+        ext = wpext.PerMessageDeflate()
+        assert ext.accept(offer) is None
+        assert not ext.enabled()
+        assert ext.client_no_context_takeover is False
+        assert ext.server_no_context_takeover is False
+        assert ext.client_max_window_bits == ext.DEFAULT_CLIENT_MAX_WINDOW_BITS
+        assert ext.server_max_window_bits == ext.DEFAULT_SERVER_MAX_WINDOW_BITS
+
+    def test_finalize_window_bits_without_value(self) -> None:
+        ext = wpext.PerMessageDeflate()
+        with pytest.raises(ValueError, match="requires a value"):
+            ext.finalize("permessage-deflate; client_max_window_bits")
+
     def test_inbound_uncompressed_control_frame(self) -> None:
         payload = b"x" * 23
 
