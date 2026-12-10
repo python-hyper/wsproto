@@ -6,6 +6,9 @@ Release History
 
 - Require ``event_hint`` when constructing ``RemoteProtocolError``.
   This is an API-breaking change.
+- Handle invalid ``permessage-deflate`` window-bits parameters gracefully:
+  servers decline such offers and clients fail the connection with
+  ``RemoteProtocolError``, per RFC 7692 section 7.
 
 1.3.2 (2025-11-20)
 ------------------
