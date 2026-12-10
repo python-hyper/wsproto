@@ -404,7 +404,7 @@ class H11Handshake:
                 connection_tokens = split_comma_header(value)
                 continue  # Skip appending to headers
             if name == b"sec-websocket-extensions":
-                accepts = split_comma_header(value)
+                accepts.extend(split_comma_header(value))
                 continue  # Skip appending to headers
             if name == b"sec-websocket-accept":
                 accept = value
