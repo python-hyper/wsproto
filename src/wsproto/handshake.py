@@ -24,6 +24,7 @@ from .utilities import (
     generate_nonce,
     normed_header_dict,
     split_comma_header,
+    valid_sec_websocket_key,
 )
 
 if TYPE_CHECKING:
@@ -243,6 +244,11 @@ class H11Handshake:
             )
         if key is None:
             msg = "Missing header, 'Sec-WebSocket-Key'"
+            raise RemoteProtocolError(
+                msg, event_hint=RejectConnection(),
+            )
+        if not valid_sec_websocket_key(key):
+            msg = "Invalid Sec-WebSocket-Key header"
             raise RemoteProtocolError(
                 msg, event_hint=RejectConnection(),
             )

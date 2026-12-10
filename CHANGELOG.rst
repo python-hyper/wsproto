@@ -6,6 +6,8 @@ Release History
 
 - Require ``event_hint`` when constructing ``RemoteProtocolError``.
   This is an API-breaking change.
+- Reject invalid ``Sec-WebSocket-Key`` headers (not base64, or not decoding
+  to 16 bytes) in the server handshake, per RFC 6455 section 4.2.1.
 
 1.3.2 (2025-11-20)
 ------------------

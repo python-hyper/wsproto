@@ -7,6 +7,7 @@ Utility functions that do not belong in a separate module.
 from __future__ import annotations
 
 import base64
+import binascii
 import hashlib
 import os
 from typing import TYPE_CHECKING
@@ -88,6 +89,15 @@ def generate_nonce() -> bytes:
     # os.urandom may be overkill for this use case, but I don't think this
     # is a bottleneck, and better safe than sorry...
     return base64.b64encode(os.urandom(16))
+
+
+def valid_sec_websocket_key(key: bytes) -> bool:
+    # RFC 6455 §4.2.1(5): the key must be a base64 value decoding to
+    # exactly 16 bytes.
+    try:
+        return len(base64.b64decode(key, validate=True)) == 16
+    except binascii.Error:
+        return False
 
 
 def generate_accept_token(token: bytes) -> bytes:

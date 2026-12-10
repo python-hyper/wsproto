@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 from typing import List, Optional, Tuple, cast
 
 import h11
@@ -129,6 +130,31 @@ def test_connection_request_key_header() -> None:
             ],
         )
     assert str(excinfo.value) == "Missing header, 'Sec-WebSocket-Key'"
+
+
+@pytest.mark.parametrize(
+    "key",
+    [
+        b"",
+        b"!!!not-base64!!!",
+        b"aGVsbG8=",  # base64, but decodes to 5 bytes
+        base64.b64encode(b"0" * 17),  # base64, but decodes to 17 bytes
+    ],
+)
+def test_connection_request_invalid_key_header(key: bytes) -> None:
+    # RFC 6455 §4.2.1(5): the key must be base64 decoding to 16 bytes.
+    with pytest.raises(RemoteProtocolError) as excinfo:
+        _make_connection_request(
+            [
+                (b"Host", b"localhost"),
+                (b"Connection", b"Keep-Alive, Upgrade"),
+                (b"Upgrade", b"websocket"),
+                (b"Sec-WebSocket-Version", b"13"),
+                (b"Sec-WebSocket-Key", key),
+            ],
+        )
+    assert str(excinfo.value) == "Invalid Sec-WebSocket-Key header"
+    assert excinfo.value.event_hint == RejectConnection()
 
 
 def test_upgrade_request() -> None:
