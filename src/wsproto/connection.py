@@ -6,7 +6,6 @@ An implementation of a WebSocket connection.
 """
 from __future__ import annotations
 
-from collections import deque
 from enum import Enum
 from typing import TYPE_CHECKING
 
@@ -87,7 +86,7 @@ class Connection:
             processed.
         """
         self.client = connection_type is ConnectionType.CLIENT
-        self._events: deque[Event] = deque()
+        self._close_event_emitted = False
         self._proto = FrameProtocol(self.client, extensions or [])
         self._state = ConnectionState.OPEN
         self.receive_data(trailing_data)
@@ -132,15 +131,13 @@ class Connection:
         :class:`~wsproto.events.CloseConnection` event is yielded from
         :meth:`~wsproto.connection.Connection.events`.
 
+        Pass ``None`` at EOF. This closes the connection immediately, but
+        buffered frames are delivered before any abnormal closure event.
+
         :param data: The data received from the remote peer on the network.
         :type data: ``bytes``
         """
         if data is None:
-            # "If _The WebSocket Connection is Closed_ and no Close control
-            # frame was received by the endpoint (such as could occur if the
-            # underlying transport connection is lost), _The WebSocket
-            # Connection Close Code_ is considered to be 1006."
-            self._events.append(CloseConnection(code=CloseReason.ABNORMAL_CLOSURE))
             self._state = ConnectionState.CLOSED
             return
 
@@ -165,9 +162,6 @@ class Connection:
 
         :returns: generator of :class:`Event <wsproto.events.Event>` subclasses
         """
-        while self._events:
-            yield self._events.popleft()
-
         try:
             for frame in self._proto.received_frames():
                 if frame.opcode is Opcode.PING:
@@ -185,10 +179,11 @@ class Connection:
                 elif frame.opcode is Opcode.CLOSE:
                     assert isinstance(frame.payload, tuple)
                     code, reason = frame.payload
-                    if self.state is ConnectionState.LOCAL_CLOSING:
-                        self._state = ConnectionState.CLOSED
-                    else:
+                    if self.state is ConnectionState.OPEN:
                         self._state = ConnectionState.REMOTE_CLOSING
+                    else:
+                        self._state = ConnectionState.CLOSED
+                    self._close_event_emitted = True
                     yield CloseConnection(code=code, reason=reason)
 
                 elif frame.opcode is Opcode.TEXT:
@@ -210,4 +205,11 @@ class Connection:
                 else:
                     pass  # pragma: no cover
         except ParseFailed as exc:
+            self._close_event_emitted = True
             yield CloseConnection(code=exc.code, reason=str(exc))
+
+        # RFC 6455 §7.1.5: only report 1006 if no Close frame arrived.
+        # Frames buffered before EOF may still contain the peer's close code.
+        if self.state is ConnectionState.CLOSED and not self._close_event_emitted:
+            self._close_event_emitted = True
+            yield CloseConnection(code=CloseReason.ABNORMAL_CLOSURE)
