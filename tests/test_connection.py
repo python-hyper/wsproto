@@ -73,14 +73,50 @@ def test_closure(client_sends: bool, code: CloseReason, reason: str) -> None:
     with pytest.raises(LocalProtocolError):
         local.receive_data(b"foobar")
 
+    local.receive_data(None)
+    assert list(local.events()) == []
 
-def test_abnormal_closure() -> None:
+
+@pytest.mark.parametrize("with_close", [True, False])
+def test_eof_with_buffered_frames(with_close: bool) -> None:
     client = Connection(CLIENT)
+    server = Connection(SERVER)
+    message = TextMessage(data="last message")
+    close = CloseConnection(code=CloseReason.NORMAL_CLOSURE, reason="bye")
+    client.receive_data(server.send(message))
+    if with_close:
+        client.receive_data(server.send(close))
+    client.receive_data(None)
+
+    expected = close if with_close else CloseConnection(code=CloseReason.ABNORMAL_CLOSURE)
+    assert list(client.events()) == [message, expected]
+    assert client.state is ConnectionState.CLOSED
+
+
+def test_eof_after_remote_close() -> None:
+    client = Connection(CLIENT)
+    server = Connection(SERVER)
+    close = CloseConnection(code=CloseReason.NORMAL_CLOSURE, reason="bye")
+    client.receive_data(server.send(close))
+    assert list(client.events()) == [close]
+
+    client.receive_data(None)
+    assert list(client.events()) == []
+    assert client.state is ConnectionState.CLOSED
+
+
+@pytest.mark.parametrize("local_close", [True, False])
+def test_abnormal_closure(local_close: bool) -> None:
+    client = Connection(CLIENT)
+    if local_close:
+        client.send(CloseConnection(code=CloseReason.NORMAL_CLOSURE))
     client.receive_data(None)
     event = next(client.events())
     assert isinstance(event, CloseConnection)
     assert event.code is CloseReason.ABNORMAL_CLOSURE
     assert client.state is ConnectionState.CLOSED
+    client.receive_data(None)
+    assert list(client.events()) == []
 
 
 def test_close_whilst_closing() -> None:
@@ -156,6 +192,11 @@ def test_frame_protocol_gets_fed_garbage() -> None:
     event = next(client.events())
     assert isinstance(event, CloseConnection)
     assert event.code == CloseReason.PROTOCOL_ERROR
+
+    # EOF must not turn a reported protocol error into a second close event.
+    client.receive_data(None)
+    assert list(client.events()) == []
+    assert client.state is ConnectionState.CLOSED
 
 
 def test_send_invalid_event() -> None:
