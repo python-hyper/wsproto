@@ -193,6 +193,11 @@ def test_frame_protocol_gets_fed_garbage() -> None:
     assert isinstance(event, CloseConnection)
     assert event.code == CloseReason.PROTOCOL_ERROR
 
+    # EOF must not turn a reported protocol error into a second close event.
+    client.receive_data(None)
+    assert list(client.events()) == []
+    assert client.state is ConnectionState.CLOSED
+
 
 def test_send_invalid_event() -> None:
     client = Connection(CLIENT)
