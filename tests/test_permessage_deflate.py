@@ -332,6 +332,53 @@ class TestPerMessageDeflate:
         result5 = ext.frame_inbound_complete(proto, True)
         assert not isinstance(result5, fp.CloseReason)
 
+    @pytest.mark.parametrize("client", [True, False])
+    def test_decompress_with_interleaved_control_frame(self, client: bool) -> None:
+        # Control frames may be injected in the middle of a fragmented
+        # message (RFC 6455, Section 5.4) and must not disturb the
+        # decompression state of that message.
+        ext = wpext.PerMessageDeflate()
+        ext._enabled = True
+        proto = fp.FrameProtocol(client=client, extensions=[ext])
+
+        payload = b"x" * 23
+        compressed_payload = b"\xaa\xa8\xc0\n\x00\x00"
+        split = 3
+        data = b""
+
+        # First fragment of a compressed BINARY message
+        ext.frame_inbound_header(
+            proto, fp.Opcode.BINARY, fp.RsvBits(True, False, False), split,
+        )
+        result = ext.frame_inbound_payload_data(proto, compressed_payload[:split])
+        assert not isinstance(result, fp.CloseReason)
+        data += result
+        assert ext.frame_inbound_complete(proto, False) is None
+
+        # An interleaved PING frame
+        ping_payload = b"ping"
+        ext.frame_inbound_header(
+            proto, fp.Opcode.PING, fp.RsvBits(False, False, False), len(ping_payload),
+        )
+        assert ext.frame_inbound_payload_data(proto, ping_payload) == ping_payload
+        assert ext.frame_inbound_complete(proto, True) is None
+
+        # Final fragment of the compressed message
+        ext.frame_inbound_header(
+            proto,
+            fp.Opcode.CONTINUATION,
+            fp.RsvBits(False, False, False),
+            len(compressed_payload) - split,
+        )
+        result2 = ext.frame_inbound_payload_data(proto, compressed_payload[split:])
+        assert not isinstance(result2, fp.CloseReason)
+        data += result2
+        result3 = ext.frame_inbound_complete(proto, True)
+        assert isinstance(result3, bytes)
+        data += result3
+
+        assert data == payload
+
     def test_inbound_bad_zlib_payload(self) -> None:
         compressed_payload = b"x" * 23
 
