@@ -206,6 +206,12 @@ class PerMessageDeflate(Extension):
 
         self._inbound_is_compressible = self._compressible_opcode(opcode)
 
+        if opcode.iscontrol():
+            # Control frames may be injected in the middle of a fragmented
+            # message. They are never compressed and must not disturb the
+            # compression state of the message in progress.
+            return RsvBits(True, False, False)
+
         if self._inbound_compressed is None:
             self._inbound_compressed = rsv.rsv1
             if self._inbound_compressed:
@@ -237,7 +243,8 @@ class PerMessageDeflate(Extension):
         if not fin:
             return None
         if not self._inbound_is_compressible:
-            self._inbound_compressed = None
+            # A control frame: leave the state of any fragmented message
+            # in progress untouched.
             return None
         if not self._inbound_compressed:
             self._inbound_compressed = None
