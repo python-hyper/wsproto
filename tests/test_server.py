@@ -157,6 +157,30 @@ def test_connection_request_invalid_key_header(key: bytes) -> None:
     assert excinfo.value.event_hint == RejectConnection()
 
 
+@pytest.mark.parametrize(
+    "keys",
+    [
+        (b"not-base64", generate_nonce()),
+        (generate_nonce(), b"not-base64"),
+        (generate_nonce(), generate_nonce()),
+    ],
+)
+def test_connection_request_duplicate_key_header(keys: Tuple[bytes, bytes]) -> None:
+    with pytest.raises(RemoteProtocolError) as excinfo:
+        _make_connection_request(
+            [
+                (b"Host", b"localhost"),
+                (b"Connection", b"Keep-Alive, Upgrade"),
+                (b"Upgrade", b"websocket"),
+                (b"Sec-WebSocket-Version", b"13"),
+                (b"Sec-WebSocket-Key", keys[0]),
+                (b"Sec-WebSocket-Key", keys[1]),
+            ],
+        )
+    assert str(excinfo.value) == "Duplicate header, 'Sec-WebSocket-Key'"
+    assert excinfo.value.event_hint == RejectConnection()
+
+
 def test_upgrade_request() -> None:
     server = WSConnection(SERVER)
     server.initiate_upgrade_connection(

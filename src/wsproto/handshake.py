@@ -217,6 +217,11 @@ class H11Handshake:
                 extensions.extend(split_comma_header(value))
                 continue  # Skip appending to headers
             elif name == b"sec-websocket-key":
+                if key is not None:
+                    msg = "Duplicate header, 'Sec-WebSocket-Key'"
+                    raise RemoteProtocolError(
+                        msg, event_hint=RejectConnection(),
+                    )
                 key = value
             elif name == b"sec-websocket-protocol":
                 subprotocols.extend(split_comma_header(value))
