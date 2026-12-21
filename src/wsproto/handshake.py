@@ -410,6 +410,11 @@ class H11Handshake:
                 accept = value
                 continue  # Skip appending to headers
             if name == b"sec-websocket-protocol":
+                if subprotocol is not None:
+                    msg = "Duplicate header, 'Sec-WebSocket-Protocol'"
+                    raise RemoteProtocolError(
+                        msg, event_hint=RejectConnection(),
+                    )
                 subprotocol = value.decode("ascii")
                 continue  # Skip appending to headers
             if name == b"upgrade":

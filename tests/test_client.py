@@ -252,6 +252,30 @@ def test_handshake_bad_subprotocol() -> None:
     assert str(excinfo.value) == "unrecognized subprotocol new"
 
 
+@pytest.mark.parametrize(
+    "protocol_headers",
+    [
+        [(b"sec-websocket-protocol", b"other"), (b"sec-websocket-protocol", b"chat")],
+        [(b"sec-websocket-protocol", b"chat"), (b"sec-websocket-protocol", b"other")],
+        [(b"sec-websocket-protocol", b"chat"), (b"sec-websocket-protocol", b"chat")],
+    ],
+)
+def test_handshake_duplicate_subprotocol_header(
+    protocol_headers: Headers,
+) -> None:
+    with pytest.raises(RemoteProtocolError) as excinfo:
+        _make_handshake(
+            101,
+            [
+                (b"connection", b"Upgrade"),
+                (b"upgrade", b"websocket"),
+            ]
+            + protocol_headers,
+            subprotocols=["chat"],
+        )
+    assert str(excinfo.value) == "Duplicate header, 'Sec-WebSocket-Protocol'"
+
+
 def test_handshake_with_extension() -> None:
     extension = FakeExtension(offer_response=True)
     events = _make_handshake(
