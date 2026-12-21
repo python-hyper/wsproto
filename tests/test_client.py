@@ -14,7 +14,7 @@ from wsproto.events import (
     RejectData,
     Request,
 )
-from wsproto.extensions import Extension
+from wsproto.extensions import Extension, PerMessageDeflate
 from wsproto.typing import Headers
 from wsproto.utilities import (
     LocalProtocolError,
@@ -252,6 +252,30 @@ def test_handshake_bad_subprotocol() -> None:
     assert str(excinfo.value) == "unrecognized subprotocol new"
 
 
+@pytest.mark.parametrize(
+    "protocol_headers",
+    [
+        [(b"sec-websocket-protocol", b"other"), (b"sec-websocket-protocol", b"chat")],
+        [(b"sec-websocket-protocol", b"chat"), (b"sec-websocket-protocol", b"other")],
+        [(b"sec-websocket-protocol", b"chat"), (b"sec-websocket-protocol", b"chat")],
+    ],
+)
+def test_handshake_duplicate_subprotocol_header(
+    protocol_headers: Headers,
+) -> None:
+    with pytest.raises(RemoteProtocolError) as excinfo:
+        _make_handshake(
+            101,
+            [
+                (b"connection", b"Upgrade"),
+                (b"upgrade", b"websocket"),
+            ]
+            + protocol_headers,
+            subprotocols=["chat"],
+        )
+    assert str(excinfo.value) == "Duplicate header, 'Sec-WebSocket-Protocol'"
+
+
 def test_handshake_with_extension() -> None:
     extension = FakeExtension(offer_response=True)
     events = _make_handshake(
@@ -277,6 +301,36 @@ def test_handshake_bad_extension() -> None:
             ],
         )
     assert str(excinfo.value) == "unrecognized extension bad"
+
+
+@pytest.mark.parametrize(
+    "extension_headers",
+    [
+        # An unrecognized extension on the first line must not be hidden by
+        # a recognized one on the second line (RFC 6455 §9.1: multiple
+        # header lines are equivalent to one comma-joined line).
+        [
+            (b"sec-websocket-extensions", b"unknown-ext"),
+            (b"sec-websocket-extensions", b"permessage-deflate"),
+        ],
+        [
+            (b"sec-websocket-extensions", b"permessage-deflate"),
+            (b"sec-websocket-extensions", b"unknown-ext"),
+        ],
+    ],
+)
+def test_handshake_bad_extension_first_line(extension_headers: Headers) -> None:
+    with pytest.raises(RemoteProtocolError) as excinfo:
+        _make_handshake(
+            101,
+            [
+                (b"connection", b"Upgrade"),
+                (b"upgrade", b"websocket"),
+            ]
+            + extension_headers,
+            extensions=[PerMessageDeflate()],
+        )
+    assert str(excinfo.value) == "unrecognized extension unknown-ext"
 
 
 def test_protocol_error() -> None:

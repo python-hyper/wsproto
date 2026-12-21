@@ -6,6 +6,11 @@ Release History
 
 - Require ``event_hint`` when constructing ``RemoteProtocolError``.
   This is an API-breaking change.
+- Accumulate client ``Sec-WebSocket-Extensions`` headers across multiple
+  lines so an unrecognized extension on any line fails the handshake,
+  per RFC 6455 section 9.1.
+- Reject repeated ``Sec-WebSocket-Protocol`` headers in the server
+  handshake response instead of using the last value.
 
 1.3.2 (2025-11-20)
 ------------------
