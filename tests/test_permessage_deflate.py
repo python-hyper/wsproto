@@ -177,6 +177,31 @@ class TestPerMessageDeflate:
 
         assert ext.enabled()
 
+    def test_finalize_quoted_window_bits(self) -> None:
+        ext = wpext.PerMessageDeflate()
+
+        ext.finalize(
+            'permessage-deflate; client_max_window_bits="10"; '
+            'server_max_window_bits="11"',
+        )
+
+        assert ext.client_max_window_bits == 10
+        assert ext.server_max_window_bits == 11
+        assert ext.enabled()
+
+    def test_accept_quoted_window_bits(self) -> None:
+        ext = wpext.PerMessageDeflate()
+
+        response = ext.accept(
+            'permessage-deflate; client_max_window_bits="10"; '
+            'server_max_window_bits="11"',
+        )
+
+        assert response == "client_max_window_bits=10; server_max_window_bits=11"
+        assert ext.client_max_window_bits == 10
+        assert ext.server_max_window_bits == 11
+        assert ext.enabled()
+
     def test_inbound_uncompressed_control_frame(self) -> None:
         payload = b"x" * 23
 
