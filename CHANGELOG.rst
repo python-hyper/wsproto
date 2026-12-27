@@ -6,6 +6,8 @@ Release History
 
 - Require ``event_hint`` when constructing ``RemoteProtocolError``.
   This is an API-breaking change.
+- Accept quoted-string values for the ``permessage-deflate``
+  ``client_max_window_bits`` and ``server_max_window_bits`` parameters.
 
 1.3.2 (2025-11-20)
 ------------------

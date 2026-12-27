@@ -141,11 +141,21 @@ class PerMessageDeflate(Extension):
             elif bit.startswith("server_no_context_takeover"):
                 self.server_no_context_takeover = True
             elif bit.startswith("client_max_window_bits"):
-                self.client_max_window_bits = int(bit.split("=", 1)[1].strip())
+                self.client_max_window_bits = self._parse_window_bits(bit)
             elif bit.startswith("server_max_window_bits"):
-                self.server_max_window_bits = int(bit.split("=", 1)[1].strip())
+                self.server_max_window_bits = self._parse_window_bits(bit)
 
         self._enabled = True
+
+    @staticmethod
+    def _parse_window_bits(bit: str) -> int:
+        # An extension parameter value may be sent either as a token or as a
+        # quoted-string (RFC 6455, section 9.1), so client_max_window_bits=10
+        # and client_max_window_bits="10" carry the same value.
+        value = bit.split("=", 1)[1].strip()
+        if len(value) >= 2 and value[0] == value[-1] == '"':
+            value = value[1:-1]
+        return int(value)
 
     def _parse_params(self, params: str) -> tuple[int | None, int | None]:
         client_max_window_bits = None
@@ -159,12 +169,12 @@ class PerMessageDeflate(Extension):
                 self.server_no_context_takeover = True
             elif bit.startswith("client_max_window_bits"):
                 if "=" in bit:
-                    client_max_window_bits = int(bit.split("=", 1)[1].strip())
+                    client_max_window_bits = self._parse_window_bits(bit)
                 else:
                     client_max_window_bits = self.client_max_window_bits
             elif bit.startswith("server_max_window_bits"):
                 if "=" in bit:
-                    server_max_window_bits = int(bit.split("=", 1)[1].strip())
+                    server_max_window_bits = self._parse_window_bits(bit)
                 else:
                     server_max_window_bits = self.server_max_window_bits
 
